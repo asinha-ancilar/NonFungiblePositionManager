@@ -149,5 +149,28 @@ contract NonFungiblePositionManager is ERC721,IUniswapV3MintCallback,ReentrancyG
         p.tokensOwed0 = 0;
         p.tokensOwed1 = 0;
     }
+
+    function getPositionDetails(uint256 tokenId) external
+        view
+        returns
+        (
+            address pool,
+            int24 tickLower,
+            int24 tickUpper,
+            uint128 liquidity,
+            uint128 tokensOwed0,
+            uint128 tokensOwed1
+        )
+    {
+        Position storage p = positions[tokenId];
+        return (
+            p.pool,
+            p.tickLower,
+            p.tickUpper,
+            p.liquidity,
+            p.tokensOwed0,
+            p.tokensOwed1
+        );
+    }
     
 }
