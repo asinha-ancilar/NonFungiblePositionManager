@@ -172,5 +172,10 @@ contract NonFungiblePositionManager is ERC721,IUniswapV3MintCallback,ReentrancyG
             p.tokensOwed1
         );
     }
-    
+
+    function burn(uint256 tokenId) external {
+        require(ownerOf(tokenId) == msg.sender);
+        delete positions[tokenId];
+        _burn(tokenId);
+    }
 }
