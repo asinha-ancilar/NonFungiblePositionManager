@@ -134,5 +134,20 @@ contract NonFungiblePositionManager is ERC721,IUniswapV3MintCallback,ReentrancyG
 
         p.liquidity -= liquidityDelta;
     }
+
+    /// @notice provider collecting tokens owed by market maker
+    function collect(uint256 tokenId) external nonReentrant {
+        require(ownerOf(tokenId) == msg.sender);
+        Position storage p = positions[tokenId];
+        (uint128 amount0, uint128 amount1) = IUniswapV3Pool(p.pool).collect(
+            msg.sender,
+            p.tickLower,
+            p.tickUpper,
+            type(uint128).max,
+            type(uint128).max
+        );
+        p.tokensOwed0 = 0;
+        p.tokensOwed1 = 0;
+    }
     
 }
