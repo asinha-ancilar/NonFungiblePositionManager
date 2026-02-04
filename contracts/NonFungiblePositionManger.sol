@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+
+import "@uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol";
+import "@uniswap/v3-core/contracts/interfaces/callback/IUniswapV3MintCallback.sol";
+
+contract NonFungiblePositionManager is ERC721,IUniswapV3MintCallback,ReentrancyGuard{
+
+    /// @dev this keeps track of what will be the id of next nft position minted 
+    uint256 public nextTokenId;
+
+    constructor() ERC721("LP Position", "LP") {}
+
+    struct Position {
+        address pool;
+        
+        address token0;
+        address token1;
+        
+        int24 tickLower;
+        int24 tickUpper;
+
+        uint128 liquidity;
+
+        uint128 tokensOwed0;
+        uint128 tokensOwed1;
+    }
+
+    mapping(uint256 => Position) public positions;
+
+    /// @dev original `Uniswap v3 INonfungiblePositionManager contract used `amountDesired` and `amountMin` for better control and to support refunds
+    /// @dev here we are using amount0Max and amount1Max for simpler implementation
+    struct MintParams {
+        address pool;
+
+        address token0;
+        address token1;
+
+        int24 tickLower;
+        int24 tickUpper;
+
+        uint128 liquidity;
+
+        uint256 amount0Max;
+        uint256 amount1Max;
+    }
+
+    function mint(MintParams calldata params) 
+        external 
+        nonReentrant 
+        returns(uint256 tokenId)
+    {
+        /// @notice transfer tokens to the pool
+        IERC20(params.token0).transferFrom(msg.sender,address(this),params.amount0Max);
+        IERC20(params.token1).transferFrom(msg.sender,address(this),params.amount1Max);
+
+        /// @notice approve the pool
+        IERC20(params.token0).approve(params.pool,params.amount0Max);
+        IERC20(params.token1).approve(params.pool,params.amount1Max);
+
+        /// @notice minting liquidity to pool
+        IUniswapV3Pool(params.pool).mint(
+            address(this),
+            params.tickLower,
+            params.tickUpper,
+            params.liquidity,
+            abi.encode(params.token0, params.token1)
+        );
+
+        tokenId = ++nextTokenId;
+        positions[tokenId] = Position({
+            pool: params.pool,
+            token0: params.token0,
+            token1: params.token1,
+            tickLower: params.tickLower,
+            tickUpper: params.tickUpper,
+            liquidity: params.liquidity,
+            tokensOwed0: 0,
+            tokensOwed1: 0
+        });
+
+        /// @notice ERC-721 minting
+        _mint(msg.sender, tokenId);
+    }
+
+    function uniswapV3MintCallback(
+        uint256 amount0Owed,
+        uint256 amount1Owed,
+        bytes calldata data
+    ) external override {
+        (address token0, address token1) =
+            abi.decode(data, (address, address));
+
+        if (amount0Owed > 0)
+            IERC20(token0).transfer(msg.sender, amount0Owed);
+
+        if (amount1Owed > 0)
+            IERC20(token1).transfer(msg.sender, amount1Owed);
+    }
+    
+}
